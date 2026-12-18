@@ -1,6 +1,22 @@
 # WinCore ARM64 Diagnostics
 
-An offline Python CLI for developers comparing CPU balance, process memory and JIT cache use in virtual machines. Designed for ARM64 VM traces, the calculations work on any architecture. Runs with Python 3.9+ and the standard library.
+See when a VM uses several cores, how high its resident memory climbs and when its JIT cache fills. Explore a CSV in your browser or capture CPU and RSS from one Linux process. The viewer runs offline.
+
+[Download v1.2.0 (ZIP)](https://github.com/douh97/WinCore-ARM64-Diagnostics/archive/refs/tags/v1.2.0.zip) · [Release notes](https://github.com/douh97/WinCore-ARM64-Diagnostics/releases/latest) · [Help test on ARM64 Linux](https://github.com/douh97/WinCore-ARM64-Diagnostics/issues/1)
+
+![Offline dashboard showing the synthetic two-vCPU demo with sample 26 selected](docs/trace.png)
+
+## Try the viewer without Python
+
+Extract the ZIP and open **wcview/dashboard.html** in a browser. The built-in demo starts automatically. Pick **JIT (%)** and move the slider to sample 27. The gap marks a missing measurement. Sample 28 has a value again.
+
+| What you want to measure | Where to start |
+| --- | --- |
+| CPU and RSS of a Linux program | [Capture a host CSV](#from-a-running-program-to-a-chart) |
+| vCPU balance and JIT occupancy | Open [examples/vm.csv](examples/vm.csv) in the viewer or [use the CLI](#try-a-trace-in-30-seconds) |
+| Your own VM telemetry | [Export the expected columns](#export-your-own-data) |
+
+The sampler and CLI use Python 3.9+ with the standard library. If you have an ARM64 Linux machine, [try the three-second demo and share your results](https://github.com/douh97/WinCore-ARM64-Diagnostics/issues/1). A short summary is enough.
 
 ## From a running program to a chart
 
