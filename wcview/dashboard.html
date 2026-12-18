@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>WinCore · Trace viewer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091322;color:#edf4ff;font:15px system-ui}
+main{width:min(1040px,94%);margin:30px auto}header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #293950;padding-bottom:18px}strong{font-size:18px}strong span{color:#74b7ff}
+button,select,.open{background:#192c46;color:inherit;border:1px solid #38516d;border-radius:9px;padding:10px 14px;cursor:pointer;font:inherit}
+.open{background:#96caff;color:#061a35;font-weight:650}button:hover,.open:hover{filter:brightness(1.15)}
+h1{font-size:clamp(24px,4vw,36px);margin:28px 0 6px;letter-spacing:-.03em}
+p,small,label{color:#afc2db;line-height:1.55}small{font-size:13px}
+section{margin:22px 0}article,aside{background:#101f33;border:1px solid #263b55;border-radius:16px;padding:18px}
+article{flex:1;min-width:170px;border-top:3px solid var(--ink)}b{display:block;font:600 25px ui-monospace,monospace;margin:10px 0 5px}
+canvas{display:block;width:100%;height:265px;cursor:crosshair;margin-top:12px}
+input[type=range]{width:100%;accent-color:#88bdff}#error{color:#ffb6a8}#detail{font:14px/1.8 monospace;overflow-wrap:anywhere}
+@media(max-width:600px){article{min-width:100%;padding:12px}b{display:inline;margin-left:12px;font-size:19px}article small{display:block}main{margin:14px auto}aside{padding:12px}}
+</style>
+<main>
+<header><strong><span>◩</span> WinCore <small> / ARM64 Diagnostics</small></strong>
+<div class="row"><button id="demo">Load demo</button><button class="open" id="openFile">Open CSV</button><input id="upload" type="file" accept=".csv,text/csv" hidden></div></header>
+<h1 id="heading">Trace overview</h1><small id="status"></small>
+<div id="error" role="alert"></div>
+<section>
+<article style="--ink:#87bbff">CPU mean<b id="cpu"></b><small id="scope"></small></article>
+<article style="--ink:#52ddc6">Peak RSS<b id="rss"></b><small>Resident memory · MiB</small></article>
+<article style="--ink:#ffbf78">Peak JIT<b id="jit"></b><small id="coverage"></small></article>
+</section>
+<aside>
+<div class="row"><strong>Sample history</strong><select id="metric" aria-label="Metric"></select></div>
+<canvas id="chart" aria-label="Trace by sample index. Use the slider to inspect values."></canvas>
+<input type="range" id="cursor" min="1" value="1" aria-label="Sample">
+<div id="detail" aria-live="polite"></div>
+</aside>
+<p>Each step represents one sample. Gaps indicate missing values. Use the slider or tap the plot to inspect a sample.</p>
+<small>Offline viewer · 1.1.0 · Files stay in this tab. Choose a numeric VM or host CSV up to 8 MiB.</small>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),metric=el('metric'),slider=el('cursor'),chart=el('chart');
+const prefix='duration_ms,rss_mib,jit_used_mib,jit_capacity_mib,';
+const hostHeader='process_cpu_pct,rss_mib,jit_used_mib,jit_capacity_mib';
+const invalid='Invalid CSV. Check column order, numeric ranges and missing values.';
+let trace,request=0;
+function check(ok){if(!ok)throw Error(invalid)}
+function num(s,min=0,max=1e12){
+ const x=Number(s);
+ check(/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s.trim())&&x>=min&&x<=max);
+ return x;
+}
+function parse(text){
+ const lines=text.replace(/^\uFEFF/,'').replace(/\r?\n$/,'').split(/\r?\n/);
+ const header=lines.shift(),host=header===hostHeader,n=header.split(',').length-4;
+ check(host||(n>0&&n<=256&&header===prefix+Array.from({length:n},(_,i)=>'cpu'+i+'_pct').join(',')));
+ check(lines.length>0&&lines.length<=100000);
+ const rows=lines.map((line,i)=>{
+  try{
+   const a=line.split(',');check(a.length===n+4);
+   const weight=host?1:num(a[0],1e-6),rss=num(a[1]);
+   let jit=null;
+   if(a[2]!==''||a[3]!==''){
+    const cap=num(a[3],1e-6);jit=100*(num(a[2],0,cap)/cap);
+   }
+   const cores=a.slice(4).map(v=>num(v,0,100));
+   const cpu=host?num(a[0]):cores.reduce((s,x)=>s+x,0);
+   return {weight,rss,jit,cpu,cores};
+  }catch{throw Error('Invalid sample on line '+(i+2)+'. Check the numeric fields.')}
+ });
+ return {rows,host,n};
+}
+function fmt(v){return v===null?'N/A':String(+v.toFixed(3))}
+function show(text,name){
+ const next=parse(text),{rows,host,n}=next;
+ let total=0,busy=0,peak=0,jmax=null,count=0;
+ for(const r of rows){
+  total+=r.weight;busy+=r.weight*r.cpu;peak=Math.max(peak,r.rss);
+  if(r.jit!==null){count++;jmax=Math.max(jmax,r.jit)}
+ }
+ trace=next;el('error').textContent='';el('heading').textContent=name;
+ el('status').textContent=rows.length+' samples · '+(host?'Host process · sample means':n+' vCPUs · '+fmt(total)+' ms · time-weighted means');
+ el('cpu').textContent=fmt(busy/total)+'%';el('scope').textContent=host?'Process · 100% = one core':'Sum of vCPUs · 100% = one core';
+ el('rss').textContent=fmt(peak);el('jit').textContent=count?fmt(jmax)+'%':'N/A';
+ el('coverage').textContent=count+' of '+rows.length+' samples measured';
+ metric.replaceChildren(...[host?'Process CPU (%)':'Total CPU (%)','RSS (MiB)','JIT (%)',...Array.from({length:n},(_,i)=>'vCPU '+i+' (%)')].map((s,i)=>new Option(s,i)));
+ slider.max=rows.length;slider.value=1;draw();
+}
+function draw(){
+ if(!trace)return;
+ const {rows,host}=trace,k=+metric.value,i=+slider.value-1,r=rows[i];
+ const val=t=>k===0?t.cpu:k===1?t.rss:k===2?t.jit:t.cores[k-3];
+ const w=chart.clientWidth,h=chart.clientHeight,d=window.devicePixelRatio||1;
+ chart.width=w*d;chart.height=h*d;const c=chart.getContext('2d');c.scale(d,d);
+ const top=rows.reduce((m,t)=>Math.max(m,val(t)??0),k===2||k>2?100:1);
+ const x=j=>rows.length===1?w/2:58+j*(w-76)/(rows.length-1),y=v=>h-28-v/top*(h-48);
+ c.font='12px system-ui';c.fillStyle='#adc4de';c.strokeStyle='#293e57';
+ for(let j=0;j<=4;j++){let v=top*j/4;c.fillText(Number(v.toPrecision(4)),0,y(v)+4,54);c.beginPath();c.moveTo(58,y(v));c.lineTo(w-15,y(v));c.stroke()}
+ const color=['#87bbff','#52ddc6','#ffbf78'][k]||'#87bbff';
+ c.strokeStyle=color;c.lineWidth=2;c.beginPath();let prev=false;
+ rows.forEach((t,j)=>{let v=val(t);if(v===null){prev=false;return}
+ if(prev)c.lineTo(x(j),y(v));else c.moveTo(x(j),y(v));
+ if(!prev&&(j===rows.length-1||val(rows[j+1])===null)){c.fillStyle=color;c.fillRect(x(j)-2,y(v)-2,4,4)}prev=true});
+ c.stroke();c.fillStyle='#afc2db';c.fillText('1',x(0),h-6);
+ if(rows.length>1)c.fillText(rows.length,w-44,h-6);
+ c.fillRect(x(i),12,1,h-35);
+ if(val(r)!==null){c.beginPath();c.arc(x(i),y(val(r)),5,0,Math.PI*2);c.fillStyle=color;c.fill()}
+ el('detail').textContent='#'+(i+1)+' · '+metric.selectedOptions[0].text+': '+fmt(val(r))+
+ ' · RSS '+fmt(r.rss)+' MiB · JIT '+(r.jit===null?'N/A':fmt(r.jit)+'%')+(host?'':' · '+fmt(r.weight)+' ms');
+}
+function demo(){
+ request++;
+ show(prefix+'cpu0_pct,cpu1_pct\n'+Array.from({length:48},(_,i)=>[100,Math.round(640+9*i+45*Math.cos(i/4)),i===26?'':20+i*2,i===26?'':128,Math.round(52+37*Math.sin(i/4)),Math.round(50+27*Math.sin(i/3))].join(',')).join('\n'),'Synthetic VM demo');
+}
+el('openFile').onclick=()=>el('upload').click();
+el('upload').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ const id=++request;e.target.value='';
+ try{
+  if(file.size>8388608)throw Error('File exceeds 8 MiB.');
+  const text=await file.text();if(id===request)show(text,'Local trace');
+ }catch(err){if(id===request)el('error').textContent=err.message+' Previous trace retained.'}
+};
+el('demo').onclick=demo;slider.oninput=metric.onchange=window.onresize=draw;
+chart.onclick=e=>{slider.value=1+Math.round((e.offsetX-58)/(chart.clientWidth-76)*(trace.rows.length-1));draw()};
+demo();
+</script></html>

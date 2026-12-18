@@ -1,0 +1,4 @@
+process_cpu_pct,rss_mib,jit_used_mib,jit_capacity_mib
+250,100,12,24
+150,110,24,24
+0,80,,

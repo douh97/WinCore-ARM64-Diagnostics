@@ -5,7 +5,7 @@ import json
 import math
 import sys
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 HEADER = "duration_ms,rss_mib,jit_used_mib,jit_capacity_mib"
 
 
@@ -70,11 +70,25 @@ def analyze(stream, rss_limit=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("csv", help="v1 CSV file or - for stdin")
+    parser.add_argument("csv", nargs="?", help="v1 CSV file or - for stdin")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--rss-limit", type=float, metavar="MiB")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--dashboard", metavar="NEW.html", help="write standalone CSV viewer")
     args = parser.parse_args()
+    if args.dashboard:
+        if args.csv or args.json or args.rss_limit is not None:
+            parser.error("--dashboard takes only an output path")
+        from importlib.resources import files
+        try:
+            data = files("wcview").joinpath("dashboard.html").read_bytes()
+            with open(args.dashboard, "xb") as out:
+                out.write(data)
+        except OSError:
+            parser.error("cannot create dashboard. Choose a new writable path")
+        return
+    if args.csv is None:
+        parser.error("provide a CSV path, - or --dashboard NEW.html")
     try:
         if args.csv == "-":
             result = analyze(sys.stdin, args.rss_limit)

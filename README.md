@@ -2,6 +2,23 @@
 
 An offline Python CLI for developers comparing CPU balance, process memory and JIT cache use in virtual machines. Designed for ARM64 VM traces, the calculations work on any architecture. Runs with Python 3.9+ and the standard library.
 
+## Interactive viewer · 1.1.0
+
+Open [wcview/dashboard.html](wcview/dashboard.html) from the extracted release in a browser. Start with **Load demo** or choose **Open CSV** to inspect your own data. Select a metric and tap a sample or use the arrow keys on the slider. No server, third-party scripts or network connection required.
+
+If installed from a wheel, run `wcdiag --dashboard viewer.html` to create the same standalone page. This command refuses to overwrite an existing file.
+
+The viewer accepts plain numeric CSV with no quoted fields, up to 8 MiB and 100,000 samples. It supports the VM format below and a viewer-only [host example](examples/host.csv) with this header
+
+```csv
+process_cpu_pct,rss_mib,jit_used_mib,jit_capacity_mib
+250,100,12,24
+```
+
+In host mode, 250% means 2.5 busy cores across the process. The CPU mean gives every observation equal weight. In VM mode, the CPU card sums vCPU utilization and weights it by duration. Both charts space samples equally by index. The RSS card shows the largest sampled value. JIT coverage counts observations with data. Missing JIT measurements break the line. An invalid import keeps the previous trace visible and displays an error.
+
+The HTML page does not persist data. Keep your CSV private. The demo and examples are synthetic. Optional browser checks use Playwright with Chromium. Run `python3 tests/viewer_check.py` with Playwright's browser installed or set CHROMIUM to a local executable path.
+
 ## Try a trace in 30 seconds
 
 From the repository root, run
