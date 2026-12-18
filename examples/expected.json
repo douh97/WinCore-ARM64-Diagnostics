@@ -1,0 +1,16 @@
+{
+  "samples": 3,
+  "duration_ms": 500.0,
+  "cpu_mean_pct": [
+    40.0,
+    56.0
+  ],
+  "busy_cores": 0.96,
+  "cpu_gap_ge50pp_ms": 400.0,
+  "rss_peak_mib": 512.0,
+  "rss_limit_mib": 512.0,
+  "rss_at_limit_ms": 300.0,
+  "jit_covered_ms": 400.0,
+  "jit_peak_pct": 90.0,
+  "jit_ge90_ms": 300.0
+}

@@ -1,2 +1,58 @@
-# WinCore-ARM64-Diagnostics
-Offline Python CLI for VM telemetry. Analyze per-vCPU load, process RSS and JIT cache occupancy from CSV.
+# WinCore ARM64 Diagnostics
+
+An offline Python CLI for developers comparing CPU balance, process memory and JIT cache use in virtual machines. Designed for ARM64 VM traces, the calculations work on any architecture. Runs with Python 3.9+ and the standard library.
+
+## Try a trace in 30 seconds
+
+From the repository root, run
+
+```sh
+python3 wcdiag.py examples/vm.csv --rss-limit 512
+python3 wcdiag.py examples/vm.csv --rss-limit 512 --json
+```
+
+The [synthetic example](examples/vm.csv) covers half a second. Its two vCPUs average 40% and 56%, equivalent to 0.96 busy cores. The JIT cache reaches 90% for 300 ms. The final 100 ms have no JIT data, so coverage is 400 ms. Compare with the [expected JSON](examples/expected.json).
+
+For a real measurement on Linux, run
+
+```sh
+python3 examples/linux_demo.py | python3 wcdiag.py -
+```
+
+The demo alternates computation and sleep. It records thread CPU time divided by elapsed time, capped at 100% for clock skew, and approximate process RSS from /proc/self/statm. The single CPU column represents the demo thread. No guest or JIT runs in this example.
+
+## Export your own data
+
+Convert your measurements to UTF-8 CSV using this exact header pattern. Native emulator logs need a separate exporter.
+
+```csv
+duration_ms,rss_mib,jit_used_mib,jit_capacity_mib,cpu0_pct,cpu1_pct
+100,400,40,100,100,0
+300,512,,,20,80
+```
+
+| Field | Meaning |
+| --- | --- |
+| duration_ms | Elapsed milliseconds for a non-overlapping interval |
+| rss_mib | Host process resident memory in MiB, sampled for that interval |
+| jit_used_mib, jit_capacity_mib | Used and total cache in MiB. Leave both empty if unavailable |
+| cpuN_pct | Interval utilization from 0 to 100 for each vCPU, numbered consecutively from 0 |
+
+Use 1–256 CPU columns with a fixed mapping per file. Use decimal points and finite values up to 10¹². Duration, capacity and the optional RSS limit must be at least 0.000001. RSS and cache use must be nonnegative and cache use cannot exceed capacity. Invalid input exits with status 2. File input accepts a UTF-8 BOM.
+
+## Interpret the results
+
+- CPU means weight each interval by duration. Busy cores sum the unrounded means divided by 100.
+- cpu_gap_ge50pp_ms counts time with at least 50 percentage points between the busiest and least busy CPU. A serial workload can cause this even on a healthy system.
+- rss_peak_mib reports the largest observed RSS. rss_at_limit_ms sums intervals at or above the supplied limit. This measures host memory, not guest free RAM.
+- jit_peak_pct and jit_ge90_ms use each interval's capacity. Missing observations contribute no time to jit_covered_ms. Unavailable metrics appear as null in JSON.
+
+Threshold durations are estimates that treat each sample as representative of its interval. These signals alone cannot establish contention, eviction or a cause of slowdown. The analyzer reads one row at a time and sends no telemetry.
+
+## Install and contribute
+
+Optionally run `python3 -m pip install .` to install the `wcdiag` command. Run `python3 -m unittest discover -s tests -v` before submitting a change. Include a small synthetic trace and expected results with bug reports. Keep private logs, identifiers and credentials out of issues and pull requests.
+
+## Release 1.0.0
+
+Initial CSV schema, duration-weighted summaries, text and JSON output, Linux measurement example and regression tests. Released under the [MIT License](LICENSE).
