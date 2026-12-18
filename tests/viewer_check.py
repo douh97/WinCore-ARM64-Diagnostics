@@ -32,6 +32,13 @@ def verify(path):
             upload.set_input_files(dict(name="bad.csv", mimeType="text/csv", buffer=b"<bad>"))
             page.wait_for_selector("#error:not(:empty)")
             assert "retained" in read("error") and read("rss") == "110"
+            capture = os.environ.get("WCSAMPLE_DEMO")
+            if capture:
+                upload.set_input_files(capture)
+                page.wait_for_selector("#error:empty", state="attached")
+                assert read("status").startswith("12 samples · Host process")
+                assert read("jit") == "N/A" and float(read("rss")) > 0
+                print(width, "Linux demo CSV import PASS")
             page.click("#demo")
             assert "Synthetic" in read("heading")
             assert not errors and requests == [path.resolve().as_uri()], (errors, requests)

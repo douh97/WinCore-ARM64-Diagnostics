@@ -5,7 +5,7 @@ import json
 import math
 import sys
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 HEADER = "duration_ms,rss_mib,jit_used_mib,jit_capacity_mib"
 
 

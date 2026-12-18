@@ -2,7 +2,34 @@
 
 An offline Python CLI for developers comparing CPU balance, process memory and JIT cache use in virtual machines. Designed for ARM64 VM traces, the calculations work on any architecture. Runs with Python 3.9+ and the standard library.
 
-## Interactive viewer · 1.1.0
+## From a running program to a chart
+
+Download the [latest release](https://github.com/douh97/WinCore-ARM64-Diagnostics/releases/latest), extract the source archive and open a terminal in its root folder. On Linux with Python 3.9+ and procfs, run
+
+```sh
+python3 -m wcview.sample --demo --out demo.csv
+```
+
+Open **wcview/dashboard.html** in a browser. Choose **Open CSV** and select **demo.csv**. Expect 12 observations over about three seconds. The demo alternates CPU work with sleep, so the process CPU plot should rise and fall. Actual values depend on scheduling. JIT stays unavailable.
+
+To measure a running program you own, replace 12345 with its PID before starting the capture.
+
+```sh
+python3 -m wcview.sample --pid 12345 --count 30 --interval-ms 500 --out capture.csv
+```
+
+After installation, `wcsample` replaces `python3 -m wcview.sample`. The output is a **host CSV for the viewer**. The `wcdiag` analysis command expects a VM CSV.
+
+- Use a new filename. Existing files are preserved. An interrupted or failed run returns a nonzero exit code and can leave an empty or partial CSV.
+- The sampler opens one Linux procfs process directory owned by your effective user and reads its stat counters. It checks the start time across observations. It records no PID, arguments, paths or process name in the CSV.
+- CPU uses the change in user and system ticks divided by actual elapsed time. It covers all threads of one process and excludes child processes. Short intervals amplify clock rounding. Try 500–1000 ms for steadier readings.
+- RSS uses the kernel's approximate resident page count at each endpoint. Short memory spikes can be missed. Process totals do not identify vCPU threads or JIT allocation.
+- Choose 1–100,000 samples and 50–60,000 ms between reads. No elevated permissions are needed. If access is denied, use the self-contained demo.
+- On other platforms, try **Load demo** in the viewer or use the included CSV examples.
+
+[Report a measurement problem](https://github.com/douh97/WinCore-ARM64-Diagnostics/issues/new?template=measurement.md) with synthetic data. Reports from ARM64 Linux are particularly useful.
+
+## Interactive viewer · 1.2.0
 
 Open [wcview/dashboard.html](wcview/dashboard.html) from the extracted release in a browser. Start with **Load demo** or choose **Open CSV** to inspect your own data. Select a metric and tap a sample or use the arrow keys on the slider. No server, third-party scripts or network connection required.
 
@@ -17,7 +44,7 @@ process_cpu_pct,rss_mib,jit_used_mib,jit_capacity_mib
 
 In host mode, 250% means 2.5 busy cores across the process. The CPU mean gives every observation equal weight. In VM mode, the CPU card sums vCPU utilization and weights it by duration. Both charts space samples equally by index. The RSS card shows the largest sampled value. JIT coverage counts observations with data. Missing JIT measurements break the line. An invalid import keeps the previous trace visible and displays an error.
 
-The HTML page does not persist data. Keep your CSV private. The demo and examples are synthetic. Optional browser checks use Playwright with Chromium. Run `python3 tests/viewer_check.py` with Playwright's browser installed or set CHROMIUM to a local executable path.
+The HTML page does not persist data. Keep your CSV private. The built-in viewer demo and bundled CSV files are synthetic. Optional browser checks use Playwright with Chromium. Run `python3 tests/viewer_check.py` with Playwright's browser installed or set CHROMIUM to a local executable path.
 
 ## Try a trace in 30 seconds
 
